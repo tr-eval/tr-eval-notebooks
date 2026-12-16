@@ -5,6 +5,7 @@ THINK=on (instruct only: thinking enabled, with a longer answer limit),
 REF (harness branch or tag to clone, default main; a full run needs main or a release tag such as v0.1.3).
 For tests, with LIMIT only: TASKS (comma-separated),
 GPU_MEM (default 0.90) and MAX_LEN (default 8192) to fit a model on a small card.
+HF_TOKEN (sent to /root/.hf_token) is needed only for a gated or private model; an open model runs without it.
 """
 import base64
 import json
@@ -41,7 +42,23 @@ for name, p in {"HF_TOKEN": "/root/.hf_token", "GH_TOKEN": "/root/.gh_token"}.it
     if os.path.exists(p):
         os.environ[name] = open(p).read().strip()
         os.remove(p)
-assert os.environ.get("HF_TOKEN"), "HF_TOKEN missing: send the tokens first"
+
+# HF_TOKEN is optional: an open model runs without one. A gated model needs it (checked below).
+from huggingface_hub import HfApi
+from huggingface_hub.utils import GatedRepoError, RepositoryNotFoundError
+
+hf_token = os.environ.get("HF_TOKEN") or None
+if not hf_token:
+    os.environ.pop("HF_TOKEN", None)  # an empty value must not reach the harness as a token
+try:
+    # token=False: without a token, do not fall back to a token cached on the VM.
+    info = HfApi(token=hf_token or False).model_info(MODEL_ID, revision=REVISION)
+except (GatedRepoError, RepositoryNotFoundError) as e:
+    raise SystemExit(f"{MODEL_ID}: model not found or not accessible"
+                     + ("" if hf_token else " without a token; for a gated or private model send HF_TOKEN first")
+                     + f" ({type(e).__name__})")
+assert hf_token or not info.gated, \
+    f"{MODEL_ID} is gated: send HF_TOKEN first (README step 2) and accept the model license on Hugging Face"
 
 gpu = subprocess.check_output(
     ["nvidia-smi", "--query-gpu=name,memory.total,driver_version", "--format=csv,noheader"], text=True).strip()
@@ -62,9 +79,7 @@ branch = subprocess.check_output(["git", "-C", str(REPO), "branch", "--show-curr
 assert branch == REF, f"the VM already has the harness branch {branch}: use a new VM for {REF}"
 print("harness:", branch, commit)
 
-if not REVISION:
-    from huggingface_hub import HfApi
-    REVISION = HfApi(token=os.environ["HF_TOKEN"]).model_info(MODEL_ID).sha
+REVISION = REVISION or info.sha
 print("model:", MODEL_ID, REVISION)
 
 run_dir = f"out/{MODEL_ID.replace('/', '__')}/{TRACK}" + ("-think" if THINK_ON else "") + (f"-limit{LIMIT}" if LIMIT else "") + ("-tasks" if TASKS else "")

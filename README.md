@@ -1,8 +1,8 @@
-# tr-eval-colab
+# tr-eval-notebooks
 
 [TR-Eval](https://tr-eval.org) koşularını Google Colab'da [`colab` CLI](https://github.com/googlecolab/google-colab-cli) ile çalıştıran betikler. Puanlama ve görevler [tr-eval-harness](https://github.com/tr-eval/tr-eval-harness) deposundadır.
 
-> 🇬🇧 Scripts that run [TR-Eval](https://tr-eval.org) on a Google Colab GPU through the `colab` CLI. The steps below are the same in both languages: create a VM, send a Hugging Face token, launch, wait, score, copy the results, stop the VM.
+> 🇬🇧 Scripts that run [TR-Eval](https://tr-eval.org) on a Google Colab GPU through the `colab` CLI. The steps below are the same in both languages: create a VM, send a Hugging Face token (gated models only), launch, wait, score, copy the results, stop the VM.
 
 | Dosya / File | Ne yapar / What it does |
 |---|---|
@@ -16,10 +16,11 @@ Colab GPU'su işlem birimi harcar. / A Colab GPU uses compute units. `colab ssh`
 
 ```bash
 # 1. VM
-colab new -s tr-eval --gpu A100
+colab new -s tr-eval --gpu G4   # v0.1 tablosu G4'te koşuldu / the v0.1 table was run on a G4
 colab ssh -s tr-eval -- nvidia-smi --query-gpu=name,memory.total --format=csv
 
-# 2. HF token (gated modeller için / for gated models). $HF_TOKEN is set in your shell.
+# 2. HF token: yalnız gated modeller için (Llama, Gemma 3); açık modelde bu adımı atla.
+#    Only for gated models (Llama, Gemma 3); skip this step for an open model. $HF_TOKEN is set in your shell.
 printf %s "$HF_TOKEN" | colab ssh -s tr-eval -- 'umask 077; cat > /root/.hf_token'
 
 # 3. Başlat, bekle, puanla / launch, wait, score
